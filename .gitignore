@@ -74,3 +74,16 @@ dist/
 # Local visual preview (not for deploy)
 public/_preview/
 
+node_modules/
+build/
+.venv/
+venv/
+__pycache__/
+.env
+.env.*
+!.env.example
+*.key
+*.p12
+*.pfx
+Thumbs.db
+.DS_Store
