@@ -19,7 +19,9 @@ Tras publicar 1.2.36, Chrome en modo normal podía dejar `/dashboard` en pantall
 
 ### Despliegue
 
-Hace falta republicar la imagen base GHCR (`webpack` + runtime) y después redeploy de `trudesk` (`Dockerfile.ui` copia vistas, helper, manifest y middleware). Solo el custom no alcanza: los chunks hashed salen de la base.
+Código en `master` (`1.2.37`, `d87dedb`). Al 2026-12-16 el arreglo **no está activo** en producción: GHCR `latest` sigue en `1.2.36`, el HTML sigue pidiendo `/js/vendor.js` y `/js/trudesk.min.js`, y `/js/asset-manifest.json` responde 404. El workflow GHCR de `1.2.37` falló tres veces al preparar Buildx: Docker Hub `429` y un intento con error de autenticación al bajar `moby/buildkit`. El código de cache-bust no llegó a compilarse. `1.2.36` se había publicado el mismo día con el mismo workflow.
+
+Corrección del workflow: bajar BuildKit con reintentos, arrancar Buildx antes del login a GHCR, y disparar el publish si cambia `publish-base.yml`. Después hace falta redeploy de `trudesk`. Workaround vigente: `Ctrl+Shift+R`.
 
 ---
 
@@ -64,7 +66,7 @@ Mostrar la prioridad en la vista de tickets, permitir cambiarla fila por fila, f
 
 ### Despliegue
 
-El cambio toca `src/client`, `src/models/ticket.js` y `src/controllers/api/v2/tickets.js`. Requiere republicar la imagen base GHCR y redeploy de `trudesk`. No desplegado a producción en este registro.
+El cambio toca `src/client`, `src/models/ticket.js` y `src/controllers/api/v2/tickets.js`. Quedó visible en producción tras el deploy de `1.2.36` (GHCR `latest` de esa versión). En Chrome normal de Miguel la grilla, incluida Priority, cargó después de `Ctrl+Shift+R`.
 
 ---
 

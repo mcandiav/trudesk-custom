@@ -83,6 +83,7 @@ Runbook completo (reconstruir desde cero, tres servicios, GHCR, `Dockerfile.ui`,
 
 | Fecha | Versión | Cambio realizado | Motivo | Impacto | Sección afectada |
 |---|---:|---|---|---|---|
+| 2026-12-16 | 2.3 | Arquitecto: se documenta la pantalla azul de Chrome por JS sin hash, el workaround `Ctrl+Shift+R`, y que `1.2.37` está en `master` pero GHCR/producción siguen sirviendo el JS de `1.2.36` | Dejar el estado real tras el incidente posterior al deploy de Priority | Evita dar por desplegado el cache-bust; deja explícito que `trudesk` consume GHCR y no la imagen local de `trudesk-base` | Carga de JS / caché del navegador / Bitácora |
 | 2026-07-24 | 2.2 | Se explicita la arquitectura `base + UI` en el contexto inicial del README | Evitar ambigüedad para agentes y operadores sobre qué servicio despliega UI vs lógica base | Reduce errores de diagnóstico y despliegue al distinguir `trudesk-base` de `trudesk` desde el inicio | Introducción / Arquitectura At-Once |
 | 2026-07-13 | 2.1 | Se documentan los cambios de CAPTCHA, mailer, confirmación al creador y commits del día | Consolidar la evolución implementada entre las versiones 1.2.21 y 1.2.34 | README alineado con producción y changelog At-Once creado | CAPTCHA / correo / despliegue |
 | 2026-07-13 | 1.2 | Modelo base (GHCR) + UI (`Dockerfile.ui`); runbook completo `ops-easypanel-rebuild.md` | Poder reconstruir desde cero (Easypanel, env, GHCR, emergencias) | Operación: File=`Dockerfile.ui` en `trudesk`; base en Stop; Action publish-base | Despliegue / Easypanel |
@@ -90,9 +91,33 @@ Runbook completo (reconstruir desde cero, tres servicios, GHCR, `Dockerfile.ui`,
 
 ### Estado documental
 
-- Versión arquitectónica documental: **2.2** (arquitectura base+UI explicitada en el contexto inicial).
+- Versión arquitectónica documental: **2.3** (carga de JS y caché del navegador).
 - Despliegue producción: `trudesk` con **`Dockerfile.ui`** sobre `ghcr.io/mcandiav/trudesk-custom-base`.
+- Badge observado en login/panel: `1.2.37@d87dedb`. Ese badge sale de la capa UI (`VERSION` + hash). El endpoint `/version` sigue informando `version: 1.2.36` porque `package.json` vive en la imagen base.
+- GHCR `ghcr.io/mcandiav/trudesk-custom-base:latest` permanece en **1.2.36** al cierre de este hilo.
 - Integración n8n `ticket.created`: implementada (`TD_N8N_*` en env); URL vacía = no-op.
+
+### Carga de JS y caché del navegador
+
+El panel React se carga con nombres fijos: `/js/vendor.js`, `/js/trudesk.min.js` y chunks `/js/3.js`–`/js/6.js`. Esos archivos no cambian de URL entre deploys. Si el navegador conserva una mezcla de copias viejas y nuevas, React no monta y `/dashboard` queda vacío sobre el fondo navy.
+
+**Estado confirmado al 2026-12-16, cierre de hilo**
+
+- Tras publicar Priority (`1.2.36`), Chrome normal de Miguel quedó en pantalla azul. Edge e Incognito sí cargaban. `Ctrl+Shift+R` en Chrome normal recuperó la grilla, incluida la columna Priority.
+- El código de cache-bust (`1.2.37`, commit `d87dedb`) está en `master`: webpack con `contenthash`, `asset-manifest.json`, helper `assetJs` y cabeceras de caché.
+- Ese código **no está activo** en el JS productivo: el HTML de login y dashboard sigue pidiendo `/js/vendor.js` y `/js/trudesk.min.js`; `/js/asset-manifest.json` responde 404.
+- El workflow **Publish trudesk-base (GHCR)** de `1.2.37` falló por `429 Too Many Requests` de Docker Hub. GHCR `latest` sigue en `1.2.36`.
+- Easypanel `trudesk-base` quedó en commit `d87dedb` y en Stop. Esa imagen local **no** alimenta a `trudesk`. `Dockerfile.ui` hace `FROM ghcr.io/mcandiav/trudesk-custom-base:latest`.
+- Workaround operativo vigente mientras no se publique la base hashed: hard reload (`Ctrl+Shift+R`) o ventana privada.
+
+**Criterio de cierre del arreglo de servidor**
+
+1. GHCR publica `trudesk-custom-base:1.2.37` y mueve `latest`.
+2. Redeploy de `trudesk` para que `Dockerfile.ui` tome esa base.
+3. El HTML productivo debe pedir JS con hash y `/js/asset-manifest.json` debe responder 200.
+4. Chrome normal debe cargar `/dashboard` o `/tickets` con F5 simple, sin hard reload.
+
+Hasta cumplir esos cuatro puntos, no se considera desplegado el cache-bust.
 
 ## Cambios At-Once del 2026-07-13
 

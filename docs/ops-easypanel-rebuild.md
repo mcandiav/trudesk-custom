@@ -335,7 +335,9 @@ Banderas: `public/img/flags/{es,br,us}.svg` (Identidad Visual At-Once V1.3, vari
 
 ### 6.3 Después de un deploy UI: caché del navegador
 
-Si el login queda en “bolita” infinita o no se ven cambios: **Ctrl+F5** (o ventana privada). Suele ser JS/CSS viejo en caché.
+Si el login queda en “bolita” infinita, `/dashboard` queda en pantalla navy vacía o no se ven cambios: **Ctrl+Shift+R** / **Ctrl+F5** (o ventana privada). Suele ser JS viejo o mezclado en caché, porque producción sirve `/js/vendor.js`, `/js/trudesk.min.js` y `/js/3.js`–`/js/6.js` con el mismo nombre entre deploys.
+
+El cache-bust con hash (`1.2.37`) no entra en vigor hasta publicar GHCR y redeployar `trudesk`. Desplegar solo Easypanel `trudesk-base` no cambia el JS de `trudesk`.
 
 ---
 
