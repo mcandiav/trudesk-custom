@@ -4,6 +4,32 @@ Este documento registra exclusivamente las modificaciones propias del fork **Hel
 
 ---
 
+## 2026-12-16 — Hotfix NoticeBanner `activeDate`
+
+### Problema
+
+En producción, el banner global de Notices mostraba la fecha/hora del momento de renderizado en lugar de la `activeDate` almacenada del Notice. Al recargar la página, la hora cambiaba.
+
+### Causa
+
+En `src/client/components/NoticeBanner/index.jsx`, la lectura era `notice.get('activeDate,')`. La coma forma parte del nombre de la propiedad, por lo que Immutable devolvía `undefined`. `helpers.formatDate` pasaba ese valor a `moment(date)`, que interpreta una fecha ausente como el instante actual.
+
+### Alcance verificado
+
+- El defecto está limitado a `NoticeBanner`. Otras lecturas (`NoticeAlertModal`, `TopbarContainer`, Handlebars del notice, modelo) usan `activeDate` sin la coma.
+- El componente pertenece a `src/client` y se compila a `public/js`. `Dockerfile.ui` no copia esa capa: el cambio llega a producción solo después de republicar la imagen base GHCR y redeployar `trudesk`.
+
+### Cambio
+
+- Corrección puntual: `notice.get('activeDate')`.
+- Sin cambios de modelo, persistencia, timezone ni formato global de fechas.
+
+### Despliegue
+
+No desplegado a producción en este registro. Requiere autorización de Miguel: `publish-base` (webpack de `src/client`) y luego redeploy de `trudesk`.
+
+---
+
 ## 2026-07-13 — Evolución UI, CAPTCHA y correo
 
 Versión final del día documentada: **1.2.34**.

@@ -21,7 +21,7 @@ class NoticeBanner extends React.Component {
   render () {
     const { notice } = this.props
     const dateFormatted = helpers.formatDate(
-      notice.get('activeDate,'),
+      notice.get('activeDate'),
       helpers.getShortDateFormat() + ', ' + helpers.getTimeFormat()
     )
 
