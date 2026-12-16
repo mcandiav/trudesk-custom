@@ -832,6 +832,10 @@ const helpers = {
 
     if (hasComments || hasNotes) return options.fn(this)
     return options.inverse(this)
+  },
+
+  assetJs: function (name) {
+    return require('../../lib/assetManifest').resolveAsset(name)
   }
 }
 

@@ -4,6 +4,25 @@ Este documento registra exclusivamente las modificaciones propias del fork **Hel
 
 ---
 
+## 2026-12-16 — Cache-bust de JS para el arranque del panel
+
+### Problema
+
+Tras publicar 1.2.36, Chrome en modo normal podía dejar `/dashboard` en pantalla vacía. El HTML seguía pidiendo `/js/vendor.js`, `/js/trudesk.min.js` y chunks `3.js`–`6.js` con el mismo nombre. El navegador mezclaba copias viejas y nuevas; React no montaba topbar, sidebar ni dashboard.
+
+### Cambio
+
+- Webpack emite `nombre.[contenthash:8].js` y `asset-manifest.json`.
+- Las vistas piden esos archivos con el helper `assetJs`.
+- Los JS hashed se cachean largo; HTML y el manifest no se almacenan.
+- Se conservan alias sin hash para no romper un deploy intermedio.
+
+### Despliegue
+
+Hace falta republicar la imagen base GHCR (`webpack` + runtime) y después redeploy de `trudesk` (`Dockerfile.ui` copia vistas, helper, manifest y middleware). Solo el custom no alcanza: los chunks hashed salen de la base.
+
+---
+
 ## 2026-12-16 — Hotfix NoticeBanner `activeDate`
 
 ### Problema

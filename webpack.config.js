@@ -1,8 +1,37 @@
+const fs = require('fs')
 const path = require('path')
 const webpack = require('webpack')
 const MiniCssExtractPlugin = require('mini-css-extract-plugin')
 const TerserPlugin = require('terser-webpack-plugin')
 const CompressionPlugin = require('compression-webpack-plugin')
+
+class AssetManifestPlugin {
+  apply (compiler) {
+    compiler.hooks.done.tap('AssetManifestPlugin', stats => {
+      if (stats.hasErrors()) return
+      const outDir = compiler.options.output.path
+      const files = fs.readdirSync(outDir)
+      const manifest = {}
+      const hashedRe = /^(.+)\.([a-f0-9]{8})\.js$/
+
+      files.forEach(file => {
+        const match = file.match(hashedRe)
+        if (!match) return
+
+        const unhashed = match[1] + '.js'
+        manifest[unhashed] = file
+        fs.copyFileSync(path.join(outDir, file), path.join(outDir, unhashed))
+
+        const hashedGz = file + '.gz'
+        if (fs.existsSync(path.join(outDir, hashedGz))) {
+          fs.copyFileSync(path.join(outDir, hashedGz), path.join(outDir, unhashed + '.gz'))
+        }
+      })
+
+      fs.writeFileSync(path.join(outDir, 'asset-manifest.json'), JSON.stringify(manifest))
+    })
+  }
+}
 
 module.exports = {
   mode: process.env.NODE_ENV === 'production' ? 'production' : 'development',
@@ -22,7 +51,8 @@ module.exports = {
     truRequire: 'expose-loader?exposes=truRequire!' + path.resolve(__dirname, './src/public/js/truRequire')
   },
   output: {
-    filename: '[name].js',
+    filename: '[name].[contenthash:8].js',
+    chunkFilename: '[id].[contenthash:8].js',
     path: path.resolve(__dirname, 'public/js'),
     publicPath: '/js/'
   },
@@ -193,7 +223,8 @@ module.exports = {
     new MiniCssExtractPlugin({
       filename: 'app.min.css'
     }),
-    new CompressionPlugin()
+    new CompressionPlugin(),
+    new AssetManifestPlugin()
   ],
   performance: {
     hints: 'warning',

@@ -56,13 +56,43 @@ module.exports = function (app, db, callback) {
   app.use(bodyParser.json({ limit: '2mb' }))
   app.use(cookieParser())
 
+  const setStaticCacheHeaders = function (res, filePath) {
+    const normalized = String(filePath || '').replace(/\\/g, '/')
+    if (normalized.indexOf('/js/') === -1) return
+
+    if (/\.[a-f0-9]{8}\.js(\.gz)?$/.test(normalized)) {
+      res.setHeader('Cache-Control', 'public, max-age=31536000, immutable')
+      return
+    }
+
+    if (/\.js(\.gz)?$/.test(normalized) || /\/asset-manifest\.json$/.test(normalized)) {
+      res.setHeader('Cache-Control', 'no-cache')
+    }
+  }
+
   if (global.env === 'production') {
     app.use(
       expressStaticGzip(path.join(__dirname, '../../public'), {
-        index: false
+        index: false,
+        serveStatic: {
+          setHeaders: setStaticCacheHeaders
+        }
       })
     )
-  } else app.use(express.static(path.join(__dirname, '../../public')))
+  } else {
+    app.use(
+      express.static(path.join(__dirname, '../../public'), {
+        setHeaders: setStaticCacheHeaders
+      })
+    )
+  }
+
+  app.use(function (req, res, next) {
+    if (req.method === 'GET' && req.accepts('html') && !path.extname(req.path)) {
+      res.setHeader('Cache-Control', 'no-store')
+    }
+    return next()
+  })
 
   app.use(function (req, res, next) {
     if (mongoose.connection.readyState !== 1) {

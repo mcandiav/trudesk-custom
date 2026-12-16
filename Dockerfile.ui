@@ -18,6 +18,9 @@ COPY public/img/ ./public/img/
 COPY public/atonce/ ./public/atonce/
 COPY mobile/ ./mobile/
 COPY src/views/ ./src/views/
+COPY src/helpers/hbs/helpers.js ./src/helpers/hbs/helpers.js
+COPY src/lib/assetManifest.js ./src/lib/assetManifest.js
+COPY src/middleware/index.js ./src/middleware/index.js
 COPY src/mailer/templates/ ./src/mailer/templates/
 # Logic hotfix layer: ticket-created recipients (owner confirmation). Avoids full base republish.
 COPY src/emitter/events/event_ticket_created.js ./src/emitter/events/event_ticket_created.js
