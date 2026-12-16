@@ -912,8 +912,8 @@ function buildQueryWithObject (SELF, grpId, object, count) {
       .sort({ uid: -1 })
   }
 
-  // Query with Limit?
-  if (limit !== -1) query.skip(page * limit).limit(limit)
+  // Query with Limit? Priority sort paginates after lookup, so skip/limit stay off here.
+  if (limit !== -1 && object.sort !== 'priority') query.skip(page * limit).limit(limit)
   // Status Query
   if (_.isArray(_status) && _status.length > 0) {
     query.where({ status: { $in: _status } })
@@ -969,6 +969,71 @@ function buildQueryWithObject (SELF, grpId, object, count) {
   return query
 }
 
+function castAggregateMatch (value) {
+  if (_.isArray(value)) return value.map(castAggregateMatch)
+  if (
+    value &&
+    typeof value === 'object' &&
+    !(value instanceof Date) &&
+    !(value instanceof RegExp) &&
+    !Buffer.isBuffer(value) &&
+    value._bsontype !== 'ObjectID' &&
+    value._bsontype !== 'ObjectId'
+  ) {
+    const out = {}
+    Object.keys(value).forEach(key => {
+      out[key] = castAggregateMatch(value[key])
+    })
+    return out
+  }
+  if (typeof value === 'string' && /^[a-fA-F0-9]{24}$/.test(value)) {
+    return new mongoose.Types.ObjectId(value)
+  }
+  return value
+}
+
+async function getTicketsSortedByPriority (SELF, query, object) {
+  const dir = object.dir === 'desc' ? -1 : 1
+  const limit = object.limit || 10
+  const page = object.page || 0
+  const pipeline = [
+    { $match: castAggregateMatch(query.getQuery()) },
+    {
+      $lookup: {
+        from: 'priorities',
+        localField: 'priority',
+        foreignField: '_id',
+        as: '_priorityDoc'
+      }
+    },
+    { $unwind: { path: '$_priorityDoc', preserveNullAndEmptyArrays: true } },
+    {
+      $addFields: {
+        _prioritySort: { $ifNull: ['$_priorityDoc.migrationNum', 9999] },
+        _priorityName: { $toLower: { $ifNull: ['$_priorityDoc.name', ''] } }
+      }
+    },
+    { $sort: { _prioritySort: dir, _priorityName: dir, uid: -1 } }
+  ]
+
+  if (limit !== -1) {
+    pipeline.push({ $skip: Number(page) * Number(limit) })
+    pipeline.push({ $limit: Number(limit) })
+  }
+
+  pipeline.push({ $project: { _priorityDoc: 0, _prioritySort: 0, _priorityName: 0 } })
+
+  const docs = await SELF.model(COLLECTION).aggregate(pipeline)
+  return SELF.model(COLLECTION).populate(docs, [
+    {
+      path: 'owner assignee subscribers comments.owner notes.owner history.owner',
+      select: 'username fullname email role image title'
+    },
+    { path: 'assignee', select: 'username fullname email role image title' },
+    { path: 'type tags status group priority' }
+  ])
+}
+
 ticketSchema.statics.getTicketsWithObject = async function (grpId, object, callback) {
   const self = this
   return new Promise((resolve, reject) => {
@@ -978,12 +1043,15 @@ ticketSchema.statics.getTicketsWithObject = async function (grpId, object, callb
           throw new Error('Invalid parameter in - TicketSchema.GetTicketsWithObject()')
 
         const query = buildQueryWithObject(self, grpId, object)
+        const runQuery =
+          object.sort === 'priority' ? getTicketsSortedByPriority(self, query, object) : query.exec()
 
-        if (typeof callback === 'function') return query.exec(callback)
+        if (typeof callback === 'function') {
+          const resTickets = await runQuery
+          return callback(null, resTickets)
+        }
 
-        const resTickets = await query.exec()
-
-        return resolve(resTickets)
+        return resolve(await runQuery)
       } catch (e) {
         if (typeof callback === 'function') return callback(e)
 

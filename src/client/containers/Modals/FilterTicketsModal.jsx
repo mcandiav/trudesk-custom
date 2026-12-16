@@ -18,7 +18,7 @@ import { connect } from 'react-redux'
 import { hideModal } from 'actions/common'
 import { fetchGroups, unloadGroups } from 'actions/groups'
 import { fetchAccounts, unloadAccounts } from 'actions/accounts'
-import { getTagsWithPage, fetchTicketTypes, fetchTicketStatus } from 'actions/tickets'
+import { getTagsWithPage, fetchTicketTypes, fetchTicketStatus, fetchPriorities } from 'actions/tickets'
 
 import BaseModal from 'containers/Modals/BaseModal'
 import SingleSelect from 'components/SingleSelect'
@@ -38,6 +38,7 @@ class FilterTicketsModal extends React.Component {
     this.props.getTagsWithPage({ limit: -1 })
     this.props.fetchTicketTypes()
     this.props.fetchTicketStatus()
+    this.props.fetchPriorities()
   }
 
   componentDidUpdate () {
@@ -59,6 +60,7 @@ class FilterTicketsModal extends React.Component {
     const types = this.typesSelect.value
     const groups = this.groupSelect.value
     const assignees = this.assigneeSelect.value
+    const priorities = this.prioritySelect ? this.prioritySelect.value : []
 
     let queryString = '?f=1'
     if (startDate) queryString += `&ds=${startDate}`
@@ -85,6 +87,15 @@ class FilterTicketsModal extends React.Component {
     each(assignees, i => {
       queryString += `&au=${i}`
     })
+
+    each(priorities, i => {
+      queryString += `&pr=${i}`
+    })
+
+    const currentParams = new URLSearchParams(window.location.search)
+    if (currentParams.get('sort') === 'priority') {
+      queryString += `&sort=priority&dir=${currentParams.get('dir') === 'desc' ? 'desc' : 'asc'}`
+    }
 
     History.pushState(null, null, `/tickets/filter/${queryString}&r=${Math.floor(Math.random() * (99999 - 1 + 1)) + 1}`)
     this.props.hideModal()
@@ -114,6 +125,12 @@ class FilterTicketsModal extends React.Component {
     const assignees = this.props.accountsState.accounts
       .map(a => {
         return { text: a.get('fullname'), value: a.get('_id') }
+      })
+      .toArray()
+
+    const priorities = this.props.priorities
+      .map(p => {
+        return { text: p.get('name'), value: p.get('_id') }
       })
       .toArray()
 
@@ -157,6 +174,19 @@ class FilterTicketsModal extends React.Component {
                 Status
               </label>
               <SingleSelect items={statuses} showTextbox={false} multiple={true} ref={r => (this.statusSelect = r)} />
+            </div>
+          </div>
+          <div className='uk-grid uk-grid-collapse uk-margin-small-bottom'>
+            <div className='uk-width-1-1'>
+              <label htmlFor='filterPriority' className='uk-form-label' style={{ paddingBottom: 0, marginBottom: 0 }}>
+                Priority
+              </label>
+              <SingleSelect
+                items={priorities}
+                showTextbox={false}
+                multiple={true}
+                ref={r => (this.prioritySelect = r)}
+              />
             </div>
           </div>
           <div className='uk-grid uk-grid-collapse uk-margin-small-bottom'>
@@ -220,7 +250,9 @@ FilterTicketsModal.propTypes = {
   fetchTicketTypes: PropTypes.func.isRequired,
   ticketTypes: PropTypes.object.isRequired,
   fetchTicketStatus: PropTypes.func.isRequired,
-  ticketStatuses: PropTypes.object.isRequired
+  ticketStatuses: PropTypes.object.isRequired,
+  fetchPriorities: PropTypes.func.isRequired,
+  priorities: PropTypes.object.isRequired
 }
 
 const mapStateToProps = state => ({
@@ -229,7 +261,8 @@ const mapStateToProps = state => ({
   accountsState: state.accountsState,
   ticketTags: state.tagsSettings.tags,
   ticketTypes: state.ticketsState.types,
-  ticketStatuses: state.ticketsState.ticketStatuses
+  ticketStatuses: state.ticketsState.ticketStatuses,
+  priorities: state.ticketsState.priorities
 })
 
 export default connect(mapStateToProps, {
@@ -240,5 +273,6 @@ export default connect(mapStateToProps, {
   unloadAccounts,
   getTagsWithPage,
   fetchTicketTypes,
-  fetchTicketStatus
+  fetchTicketStatus,
+  fetchPriorities
 })(FilterTicketsModal)

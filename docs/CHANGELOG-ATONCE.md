@@ -30,6 +30,25 @@ No desplegado a producción en este registro. Requiere autorización de Miguel: 
 
 ---
 
+## 2026-12-16 — Prioridad en la grilla de tickets
+
+### Objetivo
+
+Mostrar la prioridad en la vista de tickets, permitir cambiarla fila por fila, filtrarla desde el botón Filtro y ordenar el listado por prioridad.
+
+### Cambio
+
+- Columna **Priority** con nombre y color.
+- Selector por fila para usuarios con `tickets:update` en tickets no resueltos; el clic en el selector no abre el ticket.
+- Filtro múltiple de prioridad en `FilterTicketsModal`, usando el parámetro `pr` que el backend ya soportaba.
+- Orden de servidor al pulsar el encabezado Priority, por `migrationNum` y nombre, compatible con paginación.
+
+### Despliegue
+
+El cambio toca `src/client`, `src/models/ticket.js` y `src/controllers/api/v2/tickets.js`. Requiere republicar la imagen base GHCR y redeploy de `trudesk`. No desplegado a producción en este registro.
+
+---
+
 ## 2026-07-13 — Evolución UI, CAPTCHA y correo
 
 Versión final del día documentada: **1.2.34**.

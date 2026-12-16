@@ -37,14 +37,22 @@ class TitlePagination extends React.Component {
   }
 
   render () {
-    const { limit, total, prevEnabled, nextEnabled, currentPage, prevPage, nextPage, type, filter } = this.props
+    const { limit, total, prevEnabled, nextEnabled, currentPage, prevPage, nextPage, type, filter, sort, dir } =
+      this.props
+    const sortQuery = sort === 'priority' ? `sort=priority&dir=${dir === 'desc' ? 'desc' : 'asc'}` : ''
     const link = page => {
       if (!type) return '#'
       if (type.toLowerCase() === 'filter') {
-        return `${filter.raw}&page=${page}`
-      } else {
-        return `/tickets/${type}/page/${page}/`
+        const raw = filter.raw || ''
+        const withoutSort = raw
+          .replace(/([?&])sort=[^&]*/g, '$1')
+          .replace(/([?&])dir=[^&]*/g, '$1')
+          .replace(/[?&]$/, '')
+          .replace('?&', '?')
+        const pagePart = `${withoutSort}${withoutSort.indexOf('?') >= 0 ? '&' : '?'}page=${page}`
+        return sortQuery ? `${pagePart}&${sortQuery}` : pagePart
       }
+      return sortQuery ? `/tickets/${type}/page/${page}/?${sortQuery}` : `/tickets/${type}/page/${page}/`
     }
 
     const startEnd = TitlePagination.calcStartEnd(currentPage, limit)
@@ -85,6 +93,8 @@ TitlePagination.propTypes = {
   total: PropTypes.string,
   type: PropTypes.string,
   filter: PropTypes.object,
+  sort: PropTypes.string,
+  dir: PropTypes.string,
   prevEnabled: PropTypes.bool.isRequired,
   nextEnabled: PropTypes.bool.isRequired,
   currentPage: PropTypes.string,

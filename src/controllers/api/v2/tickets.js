@@ -49,6 +49,11 @@ ticketsV2.get = async (req, res) => {
     page
   }
 
+  if (query.sort === 'priority') {
+    queryObject.sort = 'priority'
+    queryObject.dir = query.dir === 'desc' ? 'desc' : 'asc'
+  }
+
   try {
     let groups = []
     if (isAdmin) {

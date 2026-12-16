@@ -26,7 +26,8 @@ import {
   ticketEvent,
   unloadTickets,
   ticketUpdated,
-  fetchTicketStatus
+  fetchTicketStatus,
+  fetchPriorities
 } from 'actions/tickets'
 import { fetchSearchResults } from 'actions/search'
 import { showModal } from 'actions/common'
@@ -48,6 +49,14 @@ import helpers from 'lib/helpers'
 import anime from 'animejs'
 import moment from 'moment-timezone'
 import SearchResults from 'components/SearchResults'
+import { TICKETS_PRIORITY_SET, TICKETS_UI_PRIORITY_UPDATE } from 'serverSocket/socketEventConsts'
+
+function readSortFromUrl () {
+  const params = new URLSearchParams(window.location.search)
+  const sort = params.get('sort') === 'priority' ? 'priority' : ''
+  const dir = params.get('dir') === 'desc' ? 'desc' : 'asc'
+  return { sort, dir }
+}
 
 @observer
 class TicketsContainer extends React.Component {
@@ -57,19 +66,38 @@ class TicketsContainer extends React.Component {
   constructor (props) {
     super(props)
     makeObservable(this)
+    this.state = readSortFromUrl()
 
     this.onTicketCreated = this.onTicketCreated.bind(this)
     this.onTicketUpdated = this.onTicketUpdated.bind(this)
     this.onTicketDeleted = this.onTicketDeleted.bind(this)
+    this.onTicketPriorityUpdated = this.onTicketPriorityUpdated.bind(this)
+    this.onPriorityHeaderClick = this.onPriorityHeaderClick.bind(this)
+  }
+
+  fetchTicketPage (page) {
+    const payload = {
+      limit: 50,
+      page: page == null ? this.props.page : page,
+      type: this.props.view,
+      filter: this.props.filter
+    }
+    if (this.state.sort === 'priority') {
+      payload.sort = 'priority'
+      payload.dir = this.state.dir
+    }
+    this.props.fetchTickets(payload)
   }
 
   componentDidMount () {
     this.props.socket.on('$trudesk:client:ticket:created', this.onTicketCreated)
     this.props.socket.on('$trudesk:client:ticket:updated', this.onTicketUpdated)
     this.props.socket.on('$trudesk:client:ticket:deleted', this.onTicketDeleted)
+    this.props.socket.on(TICKETS_UI_PRIORITY_UPDATE, this.onTicketPriorityUpdated)
 
-    this.props.fetchTickets({ limit: 50, page: this.props.page, type: this.props.view, filter: this.props.filter })
+    this.fetchTicketPage(this.props.page)
     this.props.fetchTicketStatus()
+    this.props.fetchPriorities()
   }
 
   componentDidUpdate () {
@@ -105,6 +133,40 @@ class TicketsContainer extends React.Component {
     this.props.socket.off('$trudesk:client:ticket:created', this.onTicketCreated)
     this.props.socket.off('$trudesk:client:ticket:updated', this.onTicketUpdated)
     this.props.socket.off('$trudesk:client:ticket:deleted', this.onTicketDeleted)
+    this.props.socket.off(TICKETS_UI_PRIORITY_UPDATE, this.onTicketPriorityUpdated)
+  }
+
+  onTicketPriorityUpdated () {
+    this.fetchTicketPage(this.props.page)
+  }
+
+  onPriorityHeaderClick (e) {
+    e.preventDefault()
+    const dir = this.state.sort === 'priority' && this.state.dir === 'asc' ? 'desc' : 'asc'
+    const params = new URLSearchParams(window.location.search)
+    params.set('sort', 'priority')
+    params.set('dir', dir)
+    params.delete('page')
+
+    let path = window.location.pathname
+    if (this.props.view === 'filter') {
+      path = '/tickets/filter/'
+    } else {
+      path = path.replace(/\/page\/\d+\/?$/, '')
+      if (path === '/tickets') path = '/tickets/active'
+    }
+
+    const query = params.toString()
+    History.pushState(null, null, path + (query ? '?' + query : ''))
+  }
+
+  onPriorityChange (e, ticket) {
+    e.preventDefault()
+    e.stopPropagation()
+    this.props.socket.emit(TICKETS_PRIORITY_SET, {
+      _id: ticket.get('_id'),
+      value: e.target.value
+    })
   }
 
   onTicketCreated (ticket) {
@@ -211,7 +273,7 @@ class TicketsContainer extends React.Component {
     const loadingItems = []
     for (let i = 0; i < 51; i++) {
       const cells = []
-      for (let k = 0; k < 10; k++) {
+      for (let k = 0; k < 11; k++) {
         cells.push(
           <TableCell key={k} className={'vam'}>
             <div className={'loadingTextAnimation'} />
@@ -259,6 +321,8 @@ class TicketsContainer extends React.Component {
                   prevPage={this.props.prevPage}
                   nextPage={this.props.nextPage}
                   filter={this.props.filter}
+                  sort={this.state.sort}
+                  dir={this.state.dir}
                 />
                 <PageTitleButton
                   fontAwesomeIcon={'fa-refresh'}
@@ -266,7 +330,7 @@ class TicketsContainer extends React.Component {
                     e.preventDefault()
                     this.props
                       .unloadTickets()
-                      .then(this.props.fetchTickets({ type: this.props.view, page: this.props.page }))
+                      .then(() => this.fetchTicketPage(this.props.page))
                   }}
                 />
                 <PageTitleButton
@@ -328,6 +392,20 @@ class TicketsContainer extends React.Component {
               <TableHeader key={0} width={45} height={50} component={selectAllCheckbox} />,
               <TableHeader key={1} width={60} text={'Status'} />,
               <TableHeader key={2} width={65} text={'#'} />,
+              <TableHeader
+                key={'priority'}
+                width={140}
+                component={
+                  <a
+                    href='#'
+                    className={'no-ajaxy'}
+                    onClick={this.onPriorityHeaderClick}
+                    style={{ color: 'inherit', textDecoration: 'none' }}
+                  >
+                    Priority{this.state.sort === 'priority' ? (this.state.dir === 'desc' ? ' ↓' : ' ↑') : ''}
+                  </a>
+                }
+              />,
               <TableHeader key={3} width={'23%'} text={'Subject'} />,
               <TableHeader key={4} width={110} text={'Created'} />,
               <TableHeader key={5} width={125} text={'Requester'} />,
@@ -339,7 +417,7 @@ class TicketsContainer extends React.Component {
           >
             {!this.props.loading && this.props.tickets.size < 1 && (
               <TableRow clickable={false}>
-                <TableCell colSpan={10}>
+                <TableCell colSpan={11}>
                   <h5 style={{ margin: 10 }}>No Tickets Found</h5>
                 </TableCell>
               </TableRow>
@@ -348,6 +426,11 @@ class TicketsContainer extends React.Component {
             {!this.props.loading &&
               this.props.tickets.map(ticket => {
                 const status = this.props.ticketStatuses.find(s => s.get('_id') === ticket.get('status').get('_id'))
+                const canEditPriority =
+                  helpers.canUser('tickets:update') && status && status.get('isResolved') === false
+                const typePriorities = ticket.getIn(['type', 'priorities'])
+                const priorityOptions =
+                  typePriorities && typePriorities.size > 0 ? typePriorities : this.props.priorities
 
                 const assignee = () => {
                   const a = ticket.get('assignee')
@@ -386,8 +469,9 @@ class TicketsContainer extends React.Component {
                     clickable={true}
                     onClick={e => {
                       const td = e.target.closest('td')
-                      const input = td.getElementsByTagName('input')
-                      if (input.length > 0) return false
+                      if (!td) return false
+                      if (td.getElementsByTagName('input').length > 0) return false
+                      if (td.getElementsByTagName('select').length > 0) return false
                       History.pushState(null, `Ticket-${ticket.get('uid')}`, `/tickets/${ticket.get('uid')}`)
                     }}
                   >
@@ -419,6 +503,45 @@ class TicketsContainer extends React.Component {
                       </span>
                     </TableCell>
                     <TableCell className={'vam nbb'}>{ticket.get('uid')}</TableCell>
+                    <TableCell
+                      className={'vam nbb'}
+                      onClick={e => {
+                        e.stopPropagation()
+                      }}
+                    >
+                      {canEditPriority ? (
+                        <select
+                          value={ticket.getIn(['priority', '_id'])}
+                          onClick={e => e.stopPropagation()}
+                          onChange={e => this.onPriorityChange(e, ticket)}
+                          style={{
+                            maxWidth: 130,
+                            borderLeft: '4px solid ' + (ticket.getIn(['priority', 'htmlColor']) || '#29b955')
+                          }}
+                        >
+                          {priorityOptions &&
+                            priorityOptions.map(priority => (
+                              <option key={priority.get('_id')} value={priority.get('_id')}>
+                                {priority.get('name')}
+                              </option>
+                            ))}
+                        </select>
+                      ) : (
+                        <span>
+                          <span
+                            className={'uk-display-inline-block'}
+                            style={{
+                              width: 10,
+                              height: 10,
+                              borderRadius: 2,
+                              marginRight: 6,
+                              backgroundColor: ticket.getIn(['priority', 'htmlColor']) || '#29b955'
+                            }}
+                          />
+                          {ticket.getIn(['priority', 'name']) || '--'}
+                        </span>
+                      )}
+                    </TableCell>
                     <TableCell className={'vam nbb'}>{ticket.get('subject')}</TableCell>
                     <TableCell className={'vam nbb'}>
                       {helpers.formatDate(ticket.get('date'), helpers.getShortDateFormat())}
@@ -459,7 +582,9 @@ TicketsContainer.propTypes = {
   common: PropTypes.object.isRequired,
   filter: PropTypes.object.isRequired,
   ticketStatuses: PropTypes.object.isRequired,
-  fetchTicketStatus: PropTypes.func.isRequired
+  fetchTicketStatus: PropTypes.func.isRequired,
+  fetchPriorities: PropTypes.func.isRequired,
+  priorities: PropTypes.object
 }
 
 TicketsContainer.defaultProps = {
@@ -478,7 +603,7 @@ const mapStateToProps = state => ({
   common: state.common,
   socket: state.shared.socket,
   ticketStatuses: state.ticketsState.ticketStatuses,
-  fetchTicketStatus: PropTypes.func.isRequired
+  priorities: state.ticketsState.priorities
 })
 
 export default connect(mapStateToProps, {
@@ -489,5 +614,6 @@ export default connect(mapStateToProps, {
   ticketUpdated,
   fetchSearchResults,
   showModal,
-  fetchTicketStatus
+  fetchTicketStatus,
+  fetchPriorities
 })(TicketsContainer)
